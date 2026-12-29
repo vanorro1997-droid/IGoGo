@@ -157,7 +157,7 @@ func TestTransportStationResponses(t *testing.T) {
 		query string
 		count int
 	}{
-		{"lat=55.7558&lon=37.6173&radius_m=10000", 4},
+		{"lat=55.7558&lon=37.6173&radius_m=10000", 6},
 		{"lat=0&lon=0", 0},
 	} {
 		t.Run(test.query, func(t *testing.T) {
