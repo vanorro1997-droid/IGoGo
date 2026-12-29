@@ -12,11 +12,14 @@ import (
 )
 
 type Config struct {
+	Host              string
 	Port              string
 	FrontendDir       string
 	WeatherProvider   string
 	TransportProvider string
 	YandexRaspAPIKey  string
+	WalkingProvider   string
+	YandexRouterKey   string
 	DatabaseEnabled   bool
 	LLMEnabled        bool
 	LLM               llm.Config
@@ -29,11 +32,14 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
+		Host:              strings.TrimSpace(envOr("HTTP_HOST", "127.0.0.1")),
 		Port:              strings.TrimSpace(envOr("HTTP_PORT", envOr("PORT", "8080"))),
 		FrontendDir:       envOr("FRONTEND_DIR", "frontend"),
 		WeatherProvider:   strings.ToLower(strings.TrimSpace(envOr("WEATHER_PROVIDER", "mock"))),
 		TransportProvider: strings.ToLower(strings.TrimSpace(envOr("TRANSPORT_PROVIDER", "mock"))),
 		YandexRaspAPIKey:  strings.TrimSpace(envOr("YANDEX_RASP_API_KEY", os.Getenv("YANDEX_API_KEY"))),
+		WalkingProvider:   strings.ToLower(strings.TrimSpace(envOr("WALKING_PROVIDER", "mock"))),
+		YandexRouterKey:   strings.TrimSpace(os.Getenv("YANDEX_ROUTER_API_KEY")),
 	}
 
 	port, err := strconv.Atoi(cfg.Port)
@@ -48,6 +54,12 @@ func Load() (Config, error) {
 	}
 	if cfg.TransportProvider == "yandex" && cfg.YandexRaspAPIKey == "" {
 		return Config{}, fmt.Errorf("YANDEX_RASP_API_KEY is required when TRANSPORT_PROVIDER=yandex")
+	}
+	if cfg.WalkingProvider != "mock" && cfg.WalkingProvider != "yandex" {
+		return Config{}, fmt.Errorf("WALKING_PROVIDER must be mock or yandex")
+	}
+	if cfg.WalkingProvider == "yandex" && cfg.YandexRouterKey == "" {
+		return Config{}, fmt.Errorf("YANDEX_ROUTER_API_KEY is required when WALKING_PROVIDER=yandex")
 	}
 	cfg.DatabaseEnabled, err = strconv.ParseBool(strings.TrimSpace(envOr("DB_ENABLED", strconv.FormatBool(databaseConfigured()))))
 	if err != nil {

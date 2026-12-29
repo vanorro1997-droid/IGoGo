@@ -15,8 +15,9 @@ func (m *MockProvider) GetForecast(
 	lon float64,
 	arrivalTime time.Time,
 ) (*Forecast, error) {
-	// Имитация задержки сети, чтобы видеть разницу с реальным API
-	time.Sleep(50 * time.Millisecond)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	return &Forecast{
 		Latitude:        lat,

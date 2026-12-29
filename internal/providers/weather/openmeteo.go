@@ -34,11 +34,11 @@ type openMeteoResponse struct {
 	Longitude float64 `json:"longitude"`
 	Timezone  string  `json:"timezone"`
 	Hourly    struct {
-		Time          []string  `json:"time"`
-		Temperature2m []float64 `json:"temperature_2m"`
-		Precipitation []float64 `json:"precipitation"`
-		WeatherCode   []int     `json:"weathercode"`
-		WindSpeed10m  []float64 `json:"windspeed_10m"`
+		Time          []string   `json:"time"`
+		Temperature2m []*float64 `json:"temperature_2m"`
+		Precipitation []*float64 `json:"precipitation"`
+		WeatherCode   []*int     `json:"weathercode"`
+		WindSpeed10m  []*float64 `json:"windspeed_10m"`
 	} `json:"hourly"`
 }
 
@@ -113,7 +113,9 @@ func (o *OpenMeteo) GetForecast(
 	}
 
 	idx := closestIndex(times, target)
-	if idx < 0 || idx >= n {
+	if idx < 0 || idx >= n || times[idx].Sub(target).Abs() > time.Hour ||
+		raw.Hourly.Temperature2m[idx] == nil || raw.Hourly.Precipitation[idx] == nil ||
+		raw.Hourly.WeatherCode[idx] == nil || raw.Hourly.WindSpeed10m[idx] == nil {
 		return nil, ErrForecastUnavailable
 	}
 
@@ -121,10 +123,10 @@ func (o *OpenMeteo) GetForecast(
 		Latitude:        lat,
 		Longitude:       lon,
 		Time:            times[idx],
-		TemperatureC:    raw.Hourly.Temperature2m[idx],
-		PrecipitationMm: raw.Hourly.Precipitation[idx],
-		WeatherCode:     raw.Hourly.WeatherCode[idx],
-		WindSpeedKmh:    raw.Hourly.WindSpeed10m[idx],
+		TemperatureC:    *raw.Hourly.Temperature2m[idx],
+		PrecipitationMm: *raw.Hourly.Precipitation[idx],
+		WeatherCode:     *raw.Hourly.WeatherCode[idx],
+		WindSpeedKmh:    *raw.Hourly.WindSpeed10m[idx],
 		Source:          "open-meteo",
 		ReceivedAt:      time.Now().UTC(),
 	}, nil

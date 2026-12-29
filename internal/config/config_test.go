@@ -12,6 +12,7 @@ func isolateEnvironment(t *testing.T) {
 	for _, key := range []string{
 		"HTTP_PORT", "PORT", "FRONTEND_DIR", "WEATHER_PROVIDER", "LLM_ENABLED",
 		"TRANSPORT_PROVIDER", "YANDEX_RASP_API_KEY", "YANDEX_API_KEY",
+		"WALKING_PROVIDER", "YANDEX_ROUTER_API_KEY",
 		"CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_MODEL",
 		"CLOUDFLARE_PROXY", "CLOUDFLARE_SYSTEM_PROMPT", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
 		"WEATHERAPI_KEY", "TWOGIS_API_KEY", "SESSION_TTL_HOURS",
@@ -79,6 +80,8 @@ func TestLoadRejectsInvalidSettings(t *testing.T) {
 		{"WEATHER_PROVIDER", "unknown"},
 		{"TRANSPORT_PROVIDER", "unknown"},
 		{"TRANSPORT_PROVIDER", "yandex"},
+		{"WALKING_PROVIDER", "other"},
+		{"WALKING_PROVIDER", "yandex"},
 		{"LLM_ENABLED", "sometimes"},
 		{"DB_ENABLED", "sometimes"},
 	} {

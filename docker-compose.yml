@@ -9,12 +9,12 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
       POSTGRES_DB: ${DB_NAME:-igogo}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -28,12 +28,14 @@ services:
         ALPINE_IMAGE: ${ALPINE_IMAGE:-public.ecr.aws/docker/library/alpine:3.23.8@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2}
     container_name: igogo-app
     ports:
-      - "${HTTP_PORT:-${PORT:-8081}}:${HTTP_PORT:-${PORT:-8081}}"
+      - "127.0.0.1:${HTTP_PORT:-${PORT:-8081}}:${HTTP_PORT:-${PORT:-8081}}"
     environment:
       HTTP_PORT: ${HTTP_PORT:-${PORT:-8081}}
       FRONTEND_DIR: ${FRONTEND_DIR:-frontend}
       WEATHER_PROVIDER: ${WEATHER_PROVIDER:-mock}
       TRANSPORT_PROVIDER: ${TRANSPORT_PROVIDER:-mock}
+      WALKING_PROVIDER: ${WALKING_PROVIDER:-mock}
+      YANDEX_ROUTER_API_KEY: ${YANDEX_ROUTER_API_KEY:-}
       YANDEX_RASP_API_KEY: ${YANDEX_RASP_API_KEY:-${YANDEX_API_KEY:-}}
       DB_ENABLED: ${DB_ENABLED:-true}
       DB_HOST: postgres
@@ -58,6 +60,11 @@ services:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$HTTP_PORT/api/ready >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   postgres_data:

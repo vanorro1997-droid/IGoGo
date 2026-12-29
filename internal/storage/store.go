@@ -89,7 +89,14 @@ func OpenStore() (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
-	return &Store{db: db}, nil
+	store := &Store{db: db}
+	migrationCtx, finish := context.WithTimeout(context.Background(), 30*time.Second)
+	defer finish()
+	if err := store.Migrate(migrationCtx); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate database: %w", err)
+	}
+	return store, nil
 }
 
 func (s *Store) Close() error {

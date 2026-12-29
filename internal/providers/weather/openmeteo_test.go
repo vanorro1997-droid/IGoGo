@@ -40,6 +40,14 @@ func TestOpenMeteoForecast(t *testing.T) {
 	if !errors.Is(err, ErrForecastUnavailable) {
 		t.Fatalf("out-of-range forecast error = %v", err)
 	}
+	missing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, strings.Replace(forecastResponse, "[5,6]", "[5,null]", 1))
+	}))
+	defer missing.Close()
+	provider.baseURL = missing.URL
+	if _, err := provider.GetForecast(t.Context(), 55.75, 37.62, arrival); !errors.Is(err, ErrForecastUnavailable) {
+		t.Fatal("a missing temperature must not become zero degrees")
+	}
 }
 
 func TestOpenMeteoRejectsInvalidResponses(t *testing.T) {

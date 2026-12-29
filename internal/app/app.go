@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,7 +17,9 @@ import (
 	"github.com/vanorro1997-droid/IGoGo/internal/httpapi"
 	"github.com/vanorro1997-droid/IGoGo/internal/providers/llm"
 	"github.com/vanorro1997-droid/IGoGo/internal/providers/transport"
+	"github.com/vanorro1997-droid/IGoGo/internal/providers/walking"
 	"github.com/vanorro1997-droid/IGoGo/internal/providers/weather"
+	"github.com/vanorro1997-droid/IGoGo/internal/reminder"
 	"github.com/vanorro1997-droid/IGoGo/internal/storage"
 )
 
@@ -59,6 +62,17 @@ func newHandler(cfg config.Config, store *storage.Store) (http.Handler, error) {
 		Timetable: timetableProvider,
 		Store:     store,
 	}
+	switch cfg.WalkingProvider {
+	case "", "mock":
+		deps.Walking = walking.NewMock()
+	case "yandex":
+		if strings.TrimSpace(cfg.YandexRouterKey) == "" {
+			return nil, fmt.Errorf("YANDEX_ROUTER_API_KEY is required when WALKING_PROVIDER=yandex")
+		}
+		deps.Walking = walking.NewYandex(cfg.YandexRouterKey)
+	default:
+		return nil, fmt.Errorf("unsupported walking provider: %s", cfg.WalkingProvider)
+	}
 	if cfg.LLMEnabled {
 		client, err := llm.New(cfg.LLM)
 		if err != nil {
@@ -89,7 +103,7 @@ func Run() error {
 	}
 
 	server := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -98,6 +112,15 @@ func Run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if store != nil {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			reminder.NewWorker(store, reminder.LogSender{}).Run(ctx)
+		}()
+		// Stop the worker before closing its database pool, even on a listen error.
+		defer func() { stop(); <-done }()
+	}
 
 	errorsCh := make(chan error, 1)
 	go func() { errorsCh <- server.ListenAndServe() }()
