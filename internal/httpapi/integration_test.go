@@ -17,7 +17,7 @@ import (
 	"github.com/vanorro1997-droid/IGoGo/internal/storage"
 )
 
-func integrationStore(t *testing.T) (*storage.Store, *sql.DB) {
+func integrationStore(t *testing.T, preloaded bool) (*storage.Store, *sql.DB) {
 	t.Helper()
 	dsn := os.Getenv("IGOGO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -53,12 +53,14 @@ func integrationStore(t *testing.T) (*storage.Store, *sql.DB) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	schema, err := os.ReadFile(filepath.Join("..", "..", "db", "schema.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(string(schema)); err != nil {
-		t.Fatal(err)
+	if preloaded {
+		schema, err := os.ReadFile(filepath.Join("..", "..", "db", "schema.sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(string(schema)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	password, _ := parsed.User.Password()
 	port := parsed.Port()
@@ -84,7 +86,7 @@ func integrationStore(t *testing.T) (*storage.Store, *sql.DB) {
 }
 
 func TestPostgresIntegratedAPI(t *testing.T) {
-	store, db := integrationStore(t)
+	store, db := integrationStore(t, true)
 	t.Setenv(twoGISKeyEnv, "test-2gis-key")
 	t.Setenv(weatherAPIKeyEnv, "test-weather-key")
 	oldGIS, oldWeather := twoGISClient, weatherClient

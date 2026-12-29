@@ -48,9 +48,15 @@ func newAuthService(store *storage.Store) *authService {
 }
 
 func decodeJSONBody(r *http.Request, dst any) error {
-	decoder := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
 	decoder.DisallowUnknownFields()
-	return decoder.Decode(dst)
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return errors.New("expected one JSON object")
+	}
+	return nil
 }
 
 func normalizeEmail(raw string) (string, bool) {
@@ -122,8 +128,8 @@ func (a *authService) registerHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid email")
 		return
 	}
-	if len(req.Password) < 8 {
-		writeJSONError(w, http.StatusBadRequest, "password must be at least 8 characters")
+	if len(req.Password) < 8 || len(req.Password) > 72 {
+		writeJSONError(w, http.StatusBadRequest, "password must contain 8 to 72 bytes")
 		return
 	}
 

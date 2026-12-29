@@ -9,6 +9,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
 COPY internal/ internal/
+COPY db/schema.go db/schema.sql db/
 RUN CGO_ENABLED=0 GOOS=linux go build -o api .
 
 # Final runtime stage
@@ -28,11 +29,6 @@ COPY db/schema.sql db/
 EXPOSE 8081
 
 # Environment variables
-ENV PORT=8081 \
-    DB_HOST=postgres \
-    DB_PORT=5432 \
-    DB_USER=postgres \
-    DB_PASSWORD=postgres \
-    DB_NAME=igogo
+ENV HTTP_HOST=0.0.0.0 PORT=8081
 
 CMD ["./api"]

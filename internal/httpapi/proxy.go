@@ -19,16 +19,10 @@ import (
 const (
 	twoGISItemsURL = "https://catalog.api.2gis.com/3.0/items"
 	twoGISKeyEnv   = "TWOGIS_API_KEY"
-	// twoGISAPIKey is a fallback for local runs. Prefer the TWOGIS_API_KEY
-	// environment variable and do not commit real keys to source control.
-	twoGISAPIKey = "f3706770-5041-4b26-b945-a63007d216bf"
 
 	weatherAPIURL    = "https://api.weatherapi.com/v1/current.json"
 	weatherAPIKeyEnv = "WEATHERAPI_KEY"
 	weatherAPILang   = "ru"
-	// weatherAPIKey is a fallback for local runs. Prefer the WEATHERAPI_KEY
-	// environment variable and do not commit real keys to source control.
-	weatherAPIKey = "d077351def0541169d6171342261011"
 
 	maxResponseSize = 5 << 20 // 5 MB
 )
@@ -49,9 +43,6 @@ func (s *apiServer) twoGISSearchHandler(w http.ResponseWriter, r *http.Request) 
 	}
 
 	key := strings.TrimSpace(os.Getenv(twoGISKeyEnv))
-	if key == "" {
-		key = twoGISAPIKey
-	}
 	if key == "" {
 		log.Printf("2GIS: API key is not configured (set %s)", twoGISKeyEnv)
 		writeJSONError(w, http.StatusInternalServerError, "2GIS API key is not configured")
@@ -166,9 +157,6 @@ func (s *apiServer) weatherHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	key := strings.TrimSpace(os.Getenv(weatherAPIKeyEnv))
-	if key == "" {
-		key = weatherAPIKey
-	}
 	if key == "" {
 		log.Printf("weather: API key is not configured (set %s)", weatherAPIKeyEnv)
 		writeJSONError(w, http.StatusInternalServerError, "weather API key is not configured")

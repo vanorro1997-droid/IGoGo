@@ -26,8 +26,9 @@ function configuration(overrides = {}) {
     delete env[key];
   }
   Object.assign(env, overrides);
-  const result = spawnSync('docker', [
-    'compose', '-f', path.join(root, 'docker-compose.yml'),
+  const standalone = process.env.IGOGO_COMPOSE_BIN;
+  const result = spawnSync(standalone || 'docker', [
+    ...(standalone ? [] : ['compose']), '-f', path.join(root, 'docker-compose.yml'),
     '--env-file', envFile, 'config', '--format', 'json',
   ], { cwd: root, env, encoding: 'utf8' });
   assert.equal(result.error, undefined, 'Docker CLI must be installed to run configuration tests');
@@ -82,4 +83,7 @@ test('the image change preserves the database volume and healthy-start dependenc
   assert.equal(config.services.app.depends_on.postgres.condition, 'service_healthy');
   assert.equal(config.services.app.environment.DB_HOST, 'postgres');
   assert.equal(config.services.app.environment.DB_PORT, '5432');
+  assert.equal(config.services.app.environment.WALKING_PROVIDER, 'mock');
+  assert.match(config.services.app.healthcheck.test[1], /\/api\/ready/);
+  assert.equal(config.services.postgres.ports[0].host_ip, '127.0.0.1');
 });

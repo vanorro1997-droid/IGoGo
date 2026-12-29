@@ -347,6 +347,9 @@ func TestYandexTimetableProvider_LocalDateAndEarliestDeparture(t *testing.T) {
 		_, _ = w.Write([]byte(`{"segments":[
 			{"departure":"2026-11-25T09:59:59+03:00","arrival":"2026-11-25T12:00:00+03:00","thread":{"uid":"early","number":"1","transport_type":"train"}},
 			{"departure":"2026-11-25T10:00:00+03:00","arrival":"2026-11-25T12:00:00+03:00","thread":{"uid":"on-time","number":"2","transport_type":"bus"}},
+			{"departure":"2026-11-25T10:00:00+03:00","arrival":"2026-11-25T12:00:00+03:00","thread":{"uid":"interval","transport_type":"bus","interval":{"density":"10-15"}}},
+			{"departure":"2026-11-25T10:00:00+03:00","arrival":"2026-11-25T12:00:00+03:00","thread":{"uid":"unknown","transport_type":"plane"}},
+			{"departure":"2026-11-25T10:00:00+03:00","arrival":"2026-11-25T12:00:00+03:00","from":{"code":"s9"},"thread":{"uid":"wrong-station","transport_type":"bus"}},
 			{"departure":"invalid","arrival":"2026-11-25T12:00:00+03:00","thread":{"uid":"invalid","number":"3","transport_type":"train"}}
 		]}`))
 	}))

@@ -97,12 +97,12 @@ func (y *YandexStationProvider) SearchNearby(ctx context.Context, lat, lon float
 	}
 
 	return &StationSearchResult{
-			Stations: stations,
-		}, &ResponseMetadata{
-			Source:    "yandex",
-			Timestamp: time.Now().UTC(),
-			IsReal:    true,
-		}, nil
+		Stations: stations,
+	}, &ResponseMetadata{
+		Source:    "yandex",
+		Timestamp: time.Now().UTC(),
+		IsReal:    true,
+	}, nil
 }
 
 // GetStationByID возвращает станцию по ID
@@ -188,12 +188,12 @@ func (y *YandexTimetableProvider) SearchRoutes(
 	routes := convertYandexSegmentsToRoutes(yandexResp.Segments, from, to, earliestDeparture, location)
 
 	return &RoutesSearchResult{
-			Routes: routes,
-		}, &ResponseMetadata{
-			Source:    "yandex",
-			Timestamp: time.Now().UTC(),
-			IsReal:    true,
-		}, nil
+		Routes: routes,
+	}, &ResponseMetadata{
+		Source:    "yandex",
+		Timestamp: time.Now().UTC(),
+		IsReal:    true,
+	}, nil
 }
 
 // SupportsTransport проверяет, поддерживает ли провайдер нужный тип транспорта
@@ -275,9 +275,10 @@ type YandexScheduleResponse struct {
 }
 
 type YandexThread struct {
-	UID           string `json:"uid"`
-	Number        string `json:"number"`
-	TransportType string `json:"transport_type"`
+	Interval      *struct{} `json:"interval"`
+	UID           string    `json:"uid"`
+	Number        string    `json:"number"`
+	TransportType string    `json:"transport_type"`
 }
 
 type YandexSegment struct {
@@ -319,7 +320,7 @@ func parseTransportType(t string) TransportType {
 	case "tramway":
 		return TransportTypeTramway
 	default:
-		return TransportTypeBus
+		return ""
 	}
 }
 
@@ -328,6 +329,12 @@ func convertYandexSegmentsToRoutes(segments []YandexSegment, from *Station, to *
 	routes := make([]*Route, 0, len(segments))
 
 	for _, seg := range segments {
+		// Интервальные маршруты нельзя использовать для точных напоминаний.
+		if seg.Thread.Interval != nil || seg.Interval != nil ||
+			(seg.From.Code != "" && seg.From.Code != from.ExternalID) ||
+			(seg.To.Code != "" && seg.To.Code != to.ExternalID) {
+			continue
+		}
 		// Парсим время отправления и прибытия
 		departTime, err := parseYandexTime(seg.StartTime, location)
 		if err != nil {
@@ -340,7 +347,7 @@ func convertYandexSegmentsToRoutes(segments []YandexSegment, from *Station, to *
 		}
 
 		// Фильтруем по времени выхода
-		if departTime.Before(earliest) {
+		if departTime.Before(earliest) || !arriveTime.After(departTime) {
 			continue
 		}
 
@@ -353,7 +360,7 @@ func convertYandexSegmentsToRoutes(segments []YandexSegment, from *Station, to *
 			id, number, transportType = seg.ThreadNumber, seg.Vehicle, seg.Transport.Type
 			available = seg.Available > 0
 		}
-		if id == "" {
+		if id == "" || parseTransportType(transportType) == "" {
 			continue
 		}
 

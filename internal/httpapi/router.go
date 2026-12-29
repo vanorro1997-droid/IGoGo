@@ -2,16 +2,20 @@ package httpapi
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/vanorro1997-droid/IGoGo/internal/providers/transport"
 	"github.com/vanorro1997-droid/IGoGo/internal/providers/weather"
 	"github.com/vanorro1997-droid/IGoGo/internal/storage"
+	"github.com/vanorro1997-droid/IGoGo/internal/trip"
 )
 
 type Dependencies struct {
 	Weather   weather.Provider
 	Stations  transport.StationProvider
 	Timetable transport.TimetableProvider
+	Walking   trip.WalkingProvider
 	LLM       LLMClient
 	Store     *storage.Store
 }
@@ -19,8 +23,9 @@ type Dependencies struct {
 func NewRouter(frontendDir string, deps Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	register := func(path, method string, handler http.HandlerFunc) {
+		methods := strings.Split(method, ", ")
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != method {
+			if !slices.Contains(methods, r.Method) {
 				w.Header().Set("Allow", method)
 				writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 				return
@@ -58,6 +63,18 @@ func NewRouter(frontendDir string, deps Dependencies) http.Handler {
 	}
 
 	register("/api/health", http.MethodGet, healthHandler)
+	register("/health", http.MethodGet, healthHandler)
+	trips := tripHandlers{store: deps.Store, planner: trip.Planner{
+		Stations: deps.Stations, Timetable: deps.Timetable, Walking: deps.Walking, Weather: deps.Weather,
+	}}
+	register("/api/ready", http.MethodGet, trips.ready)
+	register("/ready", http.MethodGet, trips.ready)
+	for _, path := range []string{"/trips", "/api/v1/trips"} {
+		register(path+"/plan", http.MethodPost, protected(trips.plan))
+		register(path, http.MethodPost, databaseOnly(protected(trips.save)))
+		register(path+"/{id}", http.MethodGet, databaseOnly(protected(trips.get)))
+		register(path+"/{id}/reminders", "POST, PUT, DELETE", databaseOnly(protected(trips.reminders)))
+	}
 	register("/api/data", http.MethodGet, protected(dataHandler))
 	register("/api/weather", http.MethodGet, protected(weatherHandler))
 	register("/api/transport/stations", http.MethodGet, protected(makeStationsHandler(deps.Stations)))
