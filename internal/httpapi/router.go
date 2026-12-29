@@ -12,12 +12,14 @@ import (
 )
 
 type Dependencies struct {
-	Weather   weather.Provider
-	Stations  transport.StationProvider
-	Timetable transport.TimetableProvider
-	Walking   trip.WalkingProvider
-	LLM       LLMClient
-	Store     *storage.Store
+	Weather            weather.Provider
+	Stations           transport.StationProvider
+	Timetable          transport.TimetableProvider
+	Walking            trip.WalkingProvider
+	Routing            trip.RoutingProvider
+	LLM                LLMClient
+	Store              *storage.Store
+	TwoGISCacheEnabled bool
 }
 
 func NewRouter(frontendDir string, deps Dependencies) http.Handler {
@@ -35,7 +37,7 @@ func NewRouter(frontendDir string, deps Dependencies) http.Handler {
 	}
 
 	auth := newAuthService(deps.Store)
-	srv := &apiServer{store: deps.Store}
+	srv := &apiServer{store: deps.Store, twoGISCacheEnabled: deps.TwoGISCacheEnabled}
 	protected := func(handler http.HandlerFunc) http.HandlerFunc {
 		if deps.Store == nil {
 			return handler
@@ -65,7 +67,7 @@ func NewRouter(frontendDir string, deps Dependencies) http.Handler {
 	register("/api/health", http.MethodGet, healthHandler)
 	register("/health", http.MethodGet, healthHandler)
 	trips := tripHandlers{store: deps.Store, planner: trip.Planner{
-		Stations: deps.Stations, Timetable: deps.Timetable, Walking: deps.Walking, Weather: deps.Weather,
+		Stations: deps.Stations, Timetable: deps.Timetable, Walking: deps.Walking, Weather: deps.Weather, Routing: deps.Routing,
 	}}
 	register("/api/ready", http.MethodGet, trips.ready)
 	register("/ready", http.MethodGet, trips.ready)

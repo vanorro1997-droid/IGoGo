@@ -16,6 +16,7 @@ import (
 	"github.com/vanorro1997-droid/IGoGo/internal/config"
 	"github.com/vanorro1997-droid/IGoGo/internal/httpapi"
 	"github.com/vanorro1997-droid/IGoGo/internal/providers/llm"
+	"github.com/vanorro1997-droid/IGoGo/internal/providers/routing"
 	"github.com/vanorro1997-droid/IGoGo/internal/providers/transport"
 	"github.com/vanorro1997-droid/IGoGo/internal/providers/walking"
 	"github.com/vanorro1997-droid/IGoGo/internal/providers/weather"
@@ -34,7 +35,11 @@ func newHandler(cfg config.Config, store *storage.Store) (http.Handler, error) {
 	case "mock":
 		weatherProvider = weather.NewMockProvider()
 	case "open-meteo":
-		weatherProvider = weather.NewOpenMeteo()
+		provider := weather.NewOpenMeteo()
+		if store != nil {
+			provider.Cache = store
+		}
+		weatherProvider = provider
 	default:
 		return nil, fmt.Errorf("unsupported weather provider: %s", cfg.WeatherProvider)
 	}
@@ -57,10 +62,26 @@ func newHandler(cfg config.Config, store *storage.Store) (http.Handler, error) {
 	}
 
 	deps := httpapi.Dependencies{
-		Weather:   weatherProvider,
-		Stations:  stationProvider,
-		Timetable: timetableProvider,
-		Store:     store,
+		Weather:            weatherProvider,
+		Stations:           stationProvider,
+		Timetable:          timetableProvider,
+		Store:              store,
+		TwoGISCacheEnabled: cfg.TwoGISCacheEnabled,
+	}
+	switch cfg.RoutingProvider {
+	case "", "direct":
+	case "2gis":
+		key := strings.TrimSpace(cfg.TwoGISAPIKey)
+		if key == "" {
+			return nil, fmt.Errorf("TWOGIS_API_KEY is required when ROUTING_PROVIDER=2gis")
+		}
+		provider := routing.NewTwoGIS(key)
+		if store != nil && cfg.TwoGISCacheEnabled {
+			provider.Cache = store
+		}
+		deps.Routing = provider
+	default:
+		return nil, fmt.Errorf("unsupported routing provider: %s", cfg.RoutingProvider)
 	}
 	switch cfg.WalkingProvider {
 	case "", "mock":

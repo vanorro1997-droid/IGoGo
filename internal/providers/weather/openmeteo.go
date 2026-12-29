@@ -4,14 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/vanorro1997-droid/IGoGo/internal/apicache"
 )
 
 type OpenMeteo struct {
+	Cache   apicache.Store
 	client  *http.Client
 	baseURL string
 }
@@ -65,23 +67,22 @@ func (o *OpenMeteo) GetForecast(
 
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := o.client.Do(req)
+	resp, err := apicache.Fetch(o.client, o.Cache, req, nil, apicache.Policy{
+		Provider: "open-meteo", Expires: time.Now().Add(30 * time.Minute), MaxBytes: 5 << 20,
+		Valid: func(body []byte) bool {
+			var data openMeteoResponse
+			return json.Unmarshal(body, &data) == nil && data.complete()
+		},
+	})
 	if err != nil {
 		return nil, fmt.Errorf("open-meteo request failed: %w", err)
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("open-meteo returned status %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 5<<20))
-	if err != nil {
-		return nil, fmt.Errorf("open-meteo read body: %w", err)
+	if resp.Status != http.StatusOK {
+		return nil, fmt.Errorf("open-meteo returned status %d", resp.Status)
 	}
 
 	var raw openMeteoResponse
-	if err := json.Unmarshal(body, &raw); err != nil {
+	if err := json.Unmarshal(resp.Body, &raw); err != nil {
 		return nil, fmt.Errorf("open-meteo decode json: %w", err)
 	}
 
@@ -89,12 +90,7 @@ func (o *OpenMeteo) GetForecast(
 		return nil, ErrForecastUnavailable
 	}
 
-	n := len(raw.Hourly.Time)
-
-	if len(raw.Hourly.Temperature2m) != n ||
-		len(raw.Hourly.Precipitation) != n ||
-		len(raw.Hourly.WeatherCode) != n ||
-		len(raw.Hourly.WindSpeed10m) != n {
+	if !raw.complete() {
 		return nil, fmt.Errorf("open-meteo response arrays are inconsistent")
 	}
 
@@ -113,7 +109,7 @@ func (o *OpenMeteo) GetForecast(
 	}
 
 	idx := closestIndex(times, target)
-	if idx < 0 || idx >= n || times[idx].Sub(target).Abs() > time.Hour ||
+	if idx < 0 || idx >= len(times) || times[idx].Sub(target).Abs() > time.Hour ||
 		raw.Hourly.Temperature2m[idx] == nil || raw.Hourly.Precipitation[idx] == nil ||
 		raw.Hourly.WeatherCode[idx] == nil || raw.Hourly.WindSpeed10m[idx] == nil {
 		return nil, ErrForecastUnavailable
@@ -128,8 +124,14 @@ func (o *OpenMeteo) GetForecast(
 		WeatherCode:     *raw.Hourly.WeatherCode[idx],
 		WindSpeedKmh:    *raw.Hourly.WindSpeed10m[idx],
 		Source:          "open-meteo",
-		ReceivedAt:      time.Now().UTC(),
+		ReceivedAt:      resp.ReceivedAt,
 	}, nil
+}
+
+func (r openMeteoResponse) complete() bool {
+	n := len(r.Hourly.Time)
+	return n > 0 && len(r.Hourly.Temperature2m) == n && len(r.Hourly.Precipitation) == n &&
+		len(r.Hourly.WeatherCode) == n && len(r.Hourly.WindSpeed10m) == n
 }
 
 func parseTimes(values []string) ([]time.Time, error) {

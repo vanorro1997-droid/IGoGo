@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -93,6 +94,7 @@ func TestPostgresIntegratedAPI(t *testing.T) {
 	t.Cleanup(func() { twoGISClient, weatherClient = oldGIS, oldWeather })
 	searchBody := `{"meta":{"code":200},"result":{"total":2,"items":[{"id":"9007199254740993","name":"Cafe","address_name":"Test street","type":"branch","point":{"lat":55.75,"lon":37.62}},{"id":9007199254740995,"name":"Park","point":{"lat":55.76,"lon":37.63}}]}}`
 	weatherBody := `{"location":{"name":"Moscow","region":"Moscow","country":"Russia","tz_id":"Europe/Moscow","localtime":"2026-11-25 15:00","lat":55.75,"lon":37.62},"current":{"temp_c":5,"feelslike_c":3,"wind_kph":12,"wind_dir":"N","humidity":70,"precip_mm":0.2,"condition":{"code":1003,"text":"Cloudy","icon":"//example.test/cloud.png"}}}`
+	weatherCalls := 0
 	twoGISClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		query := r.URL.Query()
 		if query.Get("key") != "test-2gis-key" || query.Get("q") != "cafe" ||
@@ -103,6 +105,7 @@ func TestPostgresIntegratedAPI(t *testing.T) {
 			Body: io.NopCloser(strings.NewReader(searchBody))}, nil
 	})}
 	weatherClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		weatherCalls++
 		query := r.URL.Query()
 		if query.Get("key") != "test-weather-key" || query.Get("q") != "55.75,37.62" ||
 			query.Get("lang") != "ru" || query.Get("aqi") != "no" || query.Has("unexpected") {
@@ -173,15 +176,23 @@ func TestPostgresIntegratedAPI(t *testing.T) {
 	if !strings.Contains(data.Body.String(), "Hello from Go API") {
 		t.Fatal("existing data response changed")
 	}
+	var expectedWeather any
+	if err := json.Unmarshal([]byte(weatherBody), &expectedWeather); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 2; i++ {
 		search := request(http.MethodGet, "/api/2gis/search?q=cafe&location=37.62,55.75&key=client-key&unexpected=ignored", "", token, http.StatusOK)
 		if strings.TrimSpace(search.Body.String()) != searchBody {
 			t.Fatal("2GIS response contract changed")
 		}
 		current := request(http.MethodGet, "/api/weather?location=37.62,55.75&key=client-key&unexpected=ignored", "", token, http.StatusOK)
-		if strings.TrimSpace(current.Body.String()) != weatherBody {
+		var actualWeather any
+		if err := json.Unmarshal(current.Body.Bytes(), &actualWeather); err != nil || !reflect.DeepEqual(actualWeather, expectedWeather) {
 			t.Fatal("WeatherAPI response contract changed")
 		}
+	}
+	if weatherCalls != 1 {
+		t.Fatalf("identical weather requests called upstream %d times, want 1", weatherCalls)
 	}
 	forecast := request(http.MethodGet, "/api/weather?lat=55.75&lon=37.62&arrival_at=2026-11-25T12:00:00Z", "", token, http.StatusOK)
 	if !strings.Contains(forecast.Body.String(), `"source":"mock"`) {
@@ -206,6 +217,8 @@ func TestPostgresIntegratedAPI(t *testing.T) {
 		{"SELECT count(*) FROM place", 2},
 		{"SELECT count(*) FROM search_result", 4},
 		{"SELECT count(*) FROM weather_current", 1},
+		{"SELECT count(*) FROM external_api_cache WHERE provider = 'weatherapi' AND hit_count = 1", 1},
+		{"SELECT count(*) FROM external_api_cache WHERE provider = '2gis'", 0},
 		{"SELECT count(*) FROM city", 1},
 		{"SELECT count(*) FROM place WHERE external_id IN ('9007199254740993', '9007199254740995')", 2},
 	} {

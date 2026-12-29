@@ -91,7 +91,7 @@ func (h tripHandlers) plan(w http.ResponseWriter, r *http.Request) {
 	}
 	options, err := h.planner.Plan(r.Context(), req)
 	if errors.Is(err, trip.ErrNoRoute) {
-		writeJSONError(w, http.StatusUnprocessableEntity, "no feasible direct route")
+		writeJSONError(w, http.StatusUnprocessableEntity, "no feasible route")
 		return
 	}
 	if err != nil {

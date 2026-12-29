@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vanorro1997-droid/IGoGo/internal/apicache"
 	"github.com/vanorro1997-droid/IGoGo/internal/storage"
 )
 
@@ -32,7 +32,8 @@ var weatherClient = &http.Client{Timeout: 10 * time.Second}
 
 // apiServer связывает HTTP-хендлеры с хранилищем (пользователи и история запросов).
 type apiServer struct {
-	store *storage.Store
+	store              *storage.Store
+	twoGISCacheEnabled bool
 }
 
 func (s *apiServer) twoGISSearchHandler(w http.ResponseWriter, r *http.Request) {
@@ -82,30 +83,25 @@ func (s *apiServer) twoGISSearchHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	resp, err := twoGISClient.Do(req)
-	if err != nil {
-		log.Printf("2GIS: request failed: %v", err)
-		writeJSONError(w, http.StatusBadGateway, "2GIS API is unavailable")
-		return
+	var cache apicache.Store
+	if s.twoGISCacheEnabled && s.store != nil {
+		cache = s.store
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
+	resp, err := apicache.Fetch(twoGISClient, cache, req, nil, apicache.Policy{
+		Provider: "2gis", Expires: time.Now().Add(24 * time.Hour), MaxBytes: maxResponseSize,
+		Valid: func(body []byte) bool { return twoGISMetaCode(body) == http.StatusOK },
+	})
 	if err != nil {
-		log.Printf("2GIS: failed to read response: %v", err)
-		writeJSONError(w, http.StatusBadGateway, "failed to read 2GIS response")
+		log.Printf("2GIS: upstream request failed")
+		writeJSONError(w, http.StatusBadGateway, "2GIS API is unavailable")
 		return
 	}
 
 	// 2GIS may return HTTP 200 with an error code inside meta.code.
-	status := resp.StatusCode
-	var meta struct {
-		Meta struct {
-			Code int `json:"code"`
-		} `json:"meta"`
-	}
-	if json.Unmarshal(body, &meta) == nil && meta.Meta.Code >= 400 && meta.Meta.Code < 600 {
-		status = meta.Meta.Code
+	status := resp.Status
+	body := resp.Body
+	if code := twoGISMetaCode(body); code >= 400 && code < 600 {
+		status = code
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -125,6 +121,18 @@ func (s *apiServer) twoGISSearchHandler(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 	}
+}
+
+func twoGISMetaCode(body []byte) int {
+	var response struct {
+		Meta struct {
+			Code int `json:"code"`
+		} `json:"meta"`
+	}
+	if json.Unmarshal(body, &response) != nil {
+		return 0
+	}
+	return response.Meta.Code
 }
 
 // weatherLocation converts the client's "longitude,latitude" (the same format
@@ -184,29 +192,35 @@ func (s *apiServer) weatherHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := weatherClient.Do(req)
+	var cache apicache.Store
+	if s.store != nil {
+		cache = s.store
+	}
+	resp, err := apicache.Fetch(weatherClient, cache, req, nil, apicache.Policy{
+		Provider: "weatherapi", Expires: time.Now().Add(10 * time.Minute), MaxBytes: maxResponseSize,
+		Valid: func(body []byte) bool {
+			var data struct {
+				Current map[string]json.RawMessage `json:"current"`
+				Error   json.RawMessage            `json:"error"`
+			}
+			return json.Unmarshal(body, &data) == nil && len(data.Current) > 0 && data.Error == nil
+		},
+	})
 	if err != nil {
-		log.Printf("weather: request failed: %v", err)
+		log.Printf("weather: upstream request failed")
 		writeJSONError(w, http.StatusBadGateway, "weather API is unavailable")
 		return
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
-	if err != nil {
-		log.Printf("weather: failed to read response: %v", err)
-		writeJSONError(w, http.StatusBadGateway, "failed to read weather response")
-		return
-	}
+	body := resp.Body
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(resp.StatusCode)
+	w.WriteHeader(resp.Status)
 	if _, err := w.Write(body); err != nil {
 		log.Printf("weather: failed to write response: %v", err)
 	}
 
 	// Сохраняем город и текущую погоду в city / weather_current.
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+	if resp.Status >= 200 && resp.Status < 300 {
 		_, ok := userFromContext(r.Context())
 		if ok {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
