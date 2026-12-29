@@ -317,8 +317,8 @@ components:
           format: date-time
           description: Самое раннее время выхода в формате RFC 3339. Укажите будущий момент в пределах 30 дней.
         timezone: {$ref: '#/components/schemas/Timezone'}
-        transport: {type: string, enum: [train, bus], description: Без фильтра доступны электрички и автобусы}
-        boarding_buffer_sec: {type: integer, minimum: 0, maximum: 1800, default: 300, description: Запас на посадку в секундах}
+        transport: {type: string, enum: [train, bus], description: Фильтр вида транспорта. Без фильтра 2ГИС также включает метро и трамваи.}
+        boarding_buffer_sec: {type: integer, minimum: 0, maximum: 1800, default: 300, description: Запас на посадку для прямого планировщика. 2ГИС рассчитывает ожидание по своему расписанию.}
     Plan:
       type: object
       required: [timezone, options]
@@ -364,7 +364,7 @@ components:
       type: object
       required: [type, from, to, departure_at, arrival_at, duration_sec, source, is_real, received_at]
       properties:
-        type: {type: string, enum: [walk, train, bus]}
+        type: {type: string, enum: [walk, wait, train, bus, metro, tram]}
         from: {$ref: '#/components/schemas/Point'}
         to: {$ref: '#/components/schemas/Point'}
         departure_at: {type: string, format: date-time}
@@ -373,6 +373,7 @@ components:
         distance_m: {type: integer, minimum: 0}
         route_id: {type: string}
         route_number: {type: string}
+        transport_subtype: {type: string, description: Уточнённый вид транспорта от провайдера}
         source: {type: string}
         is_real: {type: boolean, description: Значение false указывает на тестовые данные}
         received_at: {type: string, format: date-time}

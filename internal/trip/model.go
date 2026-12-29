@@ -43,19 +43,24 @@ type WalkingProvider interface {
 	Walk(context.Context, Point, Point) (Walk, error)
 }
 
+type RoutingProvider interface {
+	Route(context.Context, Request) ([]Option, error)
+}
+
 type Segment struct {
-	Type        string    `json:"type"`
-	From        Point     `json:"from"`
-	To          Point     `json:"to"`
-	DepartureAt time.Time `json:"departure_at"`
-	ArrivalAt   time.Time `json:"arrival_at"`
-	DurationSec int       `json:"duration_sec"`
-	DistanceM   int       `json:"distance_m,omitempty"`
-	RouteID     string    `json:"route_id,omitempty"`
-	RouteNumber string    `json:"route_number,omitempty"`
-	Source      string    `json:"source"`
-	IsReal      bool      `json:"is_real"`
-	ReceivedAt  time.Time `json:"received_at"`
+	Type             string    `json:"type"`
+	From             Point     `json:"from"`
+	To               Point     `json:"to"`
+	DepartureAt      time.Time `json:"departure_at"`
+	ArrivalAt        time.Time `json:"arrival_at"`
+	DurationSec      int       `json:"duration_sec"`
+	DistanceM        int       `json:"distance_m,omitempty"`
+	RouteID          string    `json:"route_id,omitempty"`
+	RouteNumber      string    `json:"route_number,omitempty"`
+	TransportSubtype string    `json:"transport_subtype,omitempty"`
+	Source           string    `json:"source"`
+	IsReal           bool      `json:"is_real"`
+	ReceivedAt       time.Time `json:"received_at"`
 }
 
 type Weather struct {

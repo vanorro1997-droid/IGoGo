@@ -150,8 +150,7 @@ func (c *Client) AskAsyncCtx(parent context.Context, prompt string) <-chan Resul
 }
 
 /*
-Используется бесплатный API CLOUDFLARE
-https://dash.cloudflare.com/04ac02c5282e3ea989b182da3b025de0/ai/workers-ai/api-quick-start
+Используется Cloudflare Workers AI. Настройки подключения указаны в .env.example.
 регистрация бесплатная
 но для использования API нужен прокси клиент типа v2reyN / Happ
 (из-за ограниичениия трафика к CLOUDFLARE коробочками у провайдеров)

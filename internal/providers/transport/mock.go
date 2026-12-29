@@ -7,6 +7,11 @@ import (
 	"time"
 )
 
+const (
+	demoEastStop  = "mock_moscow_east"
+	demoNorthStop = "mock_moscow_north"
+)
+
 // MockStationProvider — mock-провайдер для тестирования
 type MockStationProvider struct {
 	stations []*Station
@@ -134,10 +139,45 @@ func testStations() []*Station {
 			Type:       TransportTypeBus,
 			Provider:   "mock",
 		},
+		{
+			ExternalID: demoEastStop,
+			Name:       "Тестовая остановка «Восточная»",
+			Latitude:   55.7674,
+			Longitude:  37.6842,
+			Type:       TransportTypeBus,
+			Provider:   "mock",
+		},
+		{
+			ExternalID: demoNorthStop,
+			Name:       "Тестовая остановка «Северная»",
+			Latitude:   55.8325,
+			Longitude:  37.6246,
+			Type:       TransportTypeBus,
+			Provider:   "mock",
+		},
 	}
 }
 
 func generateTestRoutes(from, to *Station, date time.Time, earliestDeparture time.Time, tz string) []*Route {
+	if from.ExternalID == demoEastStop && to.ExternalID == demoNorthStop {
+		departure := earliestDeparture.Add(8 * time.Minute)
+		return []*Route{{
+			ExternalID:    "mock_moscow_bus",
+			StartStation:  from,
+			EndStation:    to,
+			DepartureTime: departure,
+			ArrivalTime:   departure.Add(34 * time.Minute),
+			TransportType: TransportTypeBus,
+			RouteNumber:   "Д1",
+			IsAvailable:   true,
+			Provider:      "mock",
+		}}
+	}
+	if from.ExternalID == demoEastStop || from.ExternalID == demoNorthStop ||
+		to.ExternalID == demoEastStop || to.ExternalID == demoNorthStop {
+		return nil
+	}
+
 	routes := []*Route{}
 
 	// Маршрут 1: прямой поезд

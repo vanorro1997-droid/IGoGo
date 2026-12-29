@@ -28,6 +28,7 @@ type Planner struct {
 	Timetable transport.TimetableProvider
 	Weather   weather.Provider
 	Walking   WalkingProvider
+	Routing   RoutingProvider
 }
 
 // Each end has one walk. Its direction is important for pedestrian routing.
@@ -41,15 +42,49 @@ type connection struct{ from, to end }
 
 // Plan works on a validated request. Never fabricate a missing walk or ride.
 func (p Planner) Plan(ctx context.Context, req Request) ([]Option, error) {
-	if p.Stations == nil || p.Timetable == nil || p.Walking == nil {
-		return nil, ErrUnavailable
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	var options []Option
+	var partial bool
+	var err error
+	if p.Routing != nil {
+		options, err = p.Routing.Route(ctx, req)
+	} else {
+		options, partial, err = p.directOptions(ctx, req)
 	}
-	loc, err := time.LoadLocation(req.Timezone)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
-	defer cancel()
+	slices.SortStableFunc(options, func(a, b Option) int {
+		if c := a.ArrivalAt.Compare(b.ArrivalAt); c != 0 {
+			return c
+		}
+		return b.LeaveAt.Compare(a.LeaveAt)
+	})
+	options = options[:min(len(options), maxOptions)]
+	parallel(len(options), func(i int) {
+		o := &options[i]
+		o.OptionID = strconv.Itoa(i + 1)
+		o.Warnings = []string{}
+		if partial {
+			o.Warnings = append(o.Warnings, "partial_routes")
+		}
+		o.Weather = p.forecast(ctx, req.To, o.ArrivalAt)
+		if o.Weather == nil {
+			o.Warnings = append(o.Warnings, "weather_unavailable")
+		}
+	})
+	return options, nil
+}
+
+func (p Planner) directOptions(ctx context.Context, req Request) ([]Option, bool, error) {
+	if p.Stations == nil || p.Timetable == nil || p.Walking == nil {
+		return nil, false, ErrUnavailable
+	}
+	loc, err := time.LoadLocation(req.Timezone)
+	if err != nil {
+		return nil, false, err
+	}
 
 	var sides [2][]end
 	var failed [2]bool
@@ -79,30 +114,11 @@ func (p Planner) Plan(ctx context.Context, req Request) ([]Option, error) {
 	}
 	if len(options) == 0 {
 		if partial || ctx.Err() != nil {
-			return nil, ErrUnavailable
+			return nil, false, ErrUnavailable
 		}
-		return nil, ErrNoRoute
+		return nil, false, ErrNoRoute
 	}
-	slices.SortStableFunc(options, func(a, b Option) int {
-		if c := a.ArrivalAt.Compare(b.ArrivalAt); c != 0 {
-			return c
-		}
-		return b.LeaveAt.Compare(a.LeaveAt)
-	})
-	options = options[:min(len(options), maxOptions)]
-	parallel(len(options), func(i int) {
-		o := &options[i]
-		o.OptionID = strconv.Itoa(i + 1)
-		o.Warnings = []string{}
-		if partial {
-			o.Warnings = append(o.Warnings, "partial_routes")
-		}
-		o.Weather = p.forecast(ctx, req.To, o.ArrivalAt)
-		if o.Weather == nil {
-			o.Warnings = append(o.Warnings, "weather_unavailable")
-		}
-	})
-	return options, nil
+	return options, partial, nil
 }
 
 func (p Planner) candidates(ctx context.Context, req Request, origin bool) ([]end, bool) {
