@@ -8,11 +8,12 @@
 
 Выполняйте команды из распакованного каталога `IGoGo`. Выберите один способ запуска.
 
-### Windows x64 без Docker и установленного Go
+### Windows x64 без Docker
 
-В комплект входит собранный `IGoGo.exe`. Для первого запуска с базой в PowerShell выполните
+Соберите `IGoGo.exe` из исходников с Go 1.26.5 или новее. Для первого запуска с базой в PowerShell выполните
 
 ```powershell
+go build -o IGoGo.exe ./cmd/api
 .\scripts\Start-Local.ps1 -DownloadPostgres
 ```
 
